@@ -1,4 +1,4 @@
-This following is a _rough _diff between the LSF shared plugin scripts shipping in R2022b and Netbatch shared plugin scripts.  Any difference simply by name (LSF vs Netbatch) are omitted.
+This following is a _rough_ diff between the LSF shared plugin scripts shipping in R2022b and Netbatch shared plugin scripts.  Any difference simply by name (LSF vs Netbatch) are omitted (e.g., in error messages)
 
 * Only in R2022b/netbatch/shared/: createTaskConfFile.m
 * Only in R2022b/netbatch/shared/: extractTaskId.m
