@@ -80,67 +80,71 @@ This following is a _rough _diff between the LSF shared plugin scripts shipping 
 ---
 >     variables, additionalSubmitArgs, taskId, machineClass);
 ```
+
 ### diff R2022b/lsf/shared/createSubmitScript.m R2022b/netbatch/shared/createSubmitScript.m
 ```matlab
-`<     environmentVariables, additionalSubmitArgs, jobArrayString)
-`---`
-`>     environmentVariables, additionalSubmitArgs, taskId, machineClass, jobArrayString)`
-`31c31`
-`<     additionalSubmitArgs, jobArrayString);`
-`---`
-`>     additionalSubmitArgs, taskId, machineClass, jobArrayString);`
+<     environmentVariables, additionalSubmitArgs, jobArrayString)
+---
+>     environmentVariables, additionalSubmitArgs, taskId, machineClass, jobArrayString)
+<     additionalSubmitArgs, jobArrayString);
+---
+>     additionalSubmitArgs, taskId, machineClass, jobArrayString);
+```
 
-`diff -r R2022b/lsf/shared/extractJobId.m R2022b/netbatch/shared/extractJobId.m`
-`< % Job <327> is submitted to default queue <normal>.`
-`< jobIDCell = regexp(cmdOut, 'Job <(?<jobID>[0-9]+)>', 'tokens', 'once');`
-`---`
-`> % Your job has been queued (JobID 3588037261, Class @, Queue iil_normal, Slot /admin)`
-`> jobIDCell = regexp(cmdOut, 'JobID ([0-9]+)', 'tokens', 'once');`
+### diff R2022b/lsf/shared/extractJobId.m R2022b/netbatch/shared/extractJobId.m
+```matlab
+< % Job <327> is submitted to default queue <normal>.
+< jobIDCell = regexp(cmdOut, 'Job <(?<jobID>[0-9]+)>', 'tokens', 'once');
+---
+> % Your job has been queued (JobID 3588037261, Class @, Queue iil_normal, Slot /admin)
+> jobIDCell = regexp(cmdOut, 'JobID ([0-9]+)', 'tokens', 'once');
+```
 
-`diff -r R2022b/lsf/shared/getCommonSubmitArgs.m R2022b/netbatch/shared/getCommonSubmitArgs.m`
-`> % Class Reservation`
-`> class_reservation = sprintf('--class-reservation cores=%d', cluster.NumThreads);`
-`> if isprop(cluster.AdditionalProperties, 'MemPerCpu')`
-`>     memPerCpu = cluster.AdditionalProperties.MemPerCpu;`
-`>     if ~isempty(memPerCpu) && isnumeric(memPerCpu)`
-`>         class_reservation = sprintf('%s,memory=%d', memPerCpu);`
-`>     end`
-`> end`
-`> commonSubmitArgs = strtrim([commonSubmitArgs, ' ' class_reservation]);`
+### diff -r R2022b/lsf/shared/getCommonSubmitArgs.m R2022b/netbatch/shared/getCommonSubmitArgs.m
+```matlab
+> % Class Reservation
+> class_reservation = sprintf('--class-reservation cores=%d', cluster.NumThreads);
+> if isprop(cluster.AdditionalProperties, 'MemPerCpu')
+>     memPerCpu = cluster.AdditionalProperties.MemPerCpu;
+>     if ~isempty(memPerCpu) && isnumeric(memPerCpu)
+>         class_reservation = sprintf('%s,memory=%d', memPerCpu);
+>     end
+> end
+> commonSubmitArgs = strtrim([commonSubmitArgs, ' ' class_reservation]);
+```
 
-`diff -r R2022b/lsf/shared/getJobStateFcn.m R2022b/netbatch/shared/getJobStateFcn.m`
-`< commandToRun = sprintf('bjobs %s', sprintf('%s ', schedulerIDs{:}));`
-`---`
-`> ids = sprintf('jobid==%s||', schedulerIDs{:});`
-`> ids(end-1:end) = [];`
-`> feederName = getFeederName();`
-`> commandToRun = sprintf('nbstatus jobs --target %s --format script --fields jobid,status,exitstatus "%s"', feederName, sprintf('%s', ids));`
-
-`< function state = iExtractJobState(bjobsOut, numJobs)`
-`> function state = iExtractJobState(nbstatusOut, numSlaves)`
-`63,71c67,74`
-`< % How many PEND, PSUSP, USUSP, SSUSP, WAIT`
-`< numPending = numel(regexp(bjobsOut, 'PEND|PSUSP|USUSP|SSUSP|WAIT'));`
-`< % How many RUN strings - UNKWN started running and then comms was lost`
-`< % with the sbatchd process.`
-`< numRunning = numel(regexp(bjobsOut, 'RUN|UNKWN'));`
-`< % How many DONE, EXIT, ZOMBI strings`
-`< numFailed = numel(regexp(bjobsOut, 'EXIT|ZOMBI'));`
-`< % How many DONE`
-`< numFinished = numel(regexp(bjobsOut, 'DONE'));`
-`---`
-`> % How many Waiting jobs`
-`> numPending = numel(regexp(nbstatusOut, 'Wait'));`
-`> % How many Running jobs`
-`> numRunning = numel(regexp(nbstatusOut, 'Run'));`
-`> % How many Failed jobs`
-`> numFailed = numel(regexp(nbstatusOut, 'EXIT|ZOMBI'));`
-`> % How many Completed`
-`> numFinished = numel(regexp(nbstatusOut, 'Comp')) - numel(regexp(nbstatusOut,':'));`
-`75c78`
-`< if numFinished == numJobs`
-`---`
-`> if numFinished == numSlaves && numFinished > 0`
+### diff R2022b/lsf/shared/getJobStateFcn.m R2022b/netbatch/shared/getJobStateFcn.m
+```matlab
+< commandToRun = sprintf('bjobs %s', sprintf('%s ', schedulerIDs{:}));
+---
+> ids = sprintf('jobid==%s||', schedulerIDs{:});
+> ids(end-1:end) = [];
+> feederName = getFeederName();
+> commandToRun = sprintf('nbstatus jobs --target %s --format script --fields jobid,status,exitstatus "%s"', feederName, sprintf('%s', ids));
+< function state = iExtractJobState(bjobsOut, numJobs)
+> function state = iExtractJobState(nbstatusOut, numSlaves)
+< % How many PEND, PSUSP, USUSP, SSUSP, WAIT
+< numPending = numel(regexp(bjobsOut, 'PEND|PSUSP|USUSP|SSUSP|WAIT'));
+< % How many RUN strings - UNKWN started running and then comms was lost
+< % with the sbatchd process.
+< numRunning = numel(regexp(bjobsOut, 'RUN|UNKWN'));
+< % How many DONE, EXIT, ZOMBI strings
+< numFailed = numel(regexp(bjobsOut, 'EXIT|ZOMBI'));
+< % How many DONE
+< numFinished = numel(regexp(bjobsOut, 'DONE'));
+---
+> % How many Waiting jobs
+> numPending = numel(regexp(nbstatusOut, 'Wait'));
+> % How many Running jobs
+> numRunning = numel(regexp(nbstatusOut, 'Run'));
+> % How many Failed jobs
+> numFailed = numel(regexp(nbstatusOut, 'EXIT|ZOMBI'));
+> % How many Completed
+> numFinished = numel(regexp(nbstatusOut, 'Comp')) - numel(regexp(nbstatusOut,':'));
+< if numFinished == numJobs
+---
+> if numFinished == numSlaves && numFinished > 0
+```
 
 `diff -r R2022b/lsf/shared/getSubmitString.m R2022b/netbatch/shared/getSubmitString.m`
 `<     additionalSubmitArgs, jobArrayString)`
