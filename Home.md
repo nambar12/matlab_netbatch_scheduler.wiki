@@ -1,5 +1,12 @@
 This following is a _rough_ diff between the LSF shared plugin scripts shipping in R2022b and Netbatch shared plugin scripts.  Any difference simply by name (LSF vs Netbatch) are omitted (e.g., in error messages)
 
+### Key difference in functionality
+* Opposite of MATLAB, a task is made up of 1+ jobs
+* Netbatch requires that a feeder is started up (via nbfeeder) and then a task file is loaded (via nbtask)
+* As of now (Sept 2022), Job Array support has not been added to independentSubmitFcn
+* Rather than calling _ssh_ as the MPI launcher, we call _nbjob prun_.  This requires requesting +1 core to the MATLAB job.
+
+### Files only in Netbatch
 * Only in R2022b/netbatch/shared/: createTaskConfFile.m
 * Only in R2022b/netbatch/shared/: extractTaskId.m
 * Only in R2022b/netbatch/shared/: generateNetbatchProfile.m
@@ -157,7 +164,7 @@ This following is a _rough_ diff between the LSF shared plugin scripts shipping 
 > submitString = sprintf('nbjob run --properties name=%s --log-file %s --target %s --class "%s" --task %s %s %s', jobName, quotedLogFile, feederName, machineClass, taskId, additionalSubmitArgs, quotedCommand);
 ```
 
-diff -r R2022b/lsf/shared/independentSubmitFcn.m R2022b/netbatch/shared/independentSubmitFcn.m
+### diff -r R2022b/lsf/shared/independentSubmitFcn.m R2022b/netbatch/shared/independentSubmitFcn.m
 ```matlab
 > jobName = sprintf('Job%d-%d', job.ID, round(rand*10000));
 > 
