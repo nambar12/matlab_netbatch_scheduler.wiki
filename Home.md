@@ -146,45 +146,46 @@ This following is a _rough _diff between the LSF shared plugin scripts shipping 
 > if numFinished == numSlaves && numFinished > 0
 ```
 
-`diff -r R2022b/lsf/shared/getSubmitString.m R2022b/netbatch/shared/getSubmitString.m`
-`<     additionalSubmitArgs, jobArrayString)`
-`---`
-`>     additionalSubmitArgs, taskId, machineClass, jobArrayString)`
-`< submitString = sprintf('bsub -J %s -o %s %s %s', jobName, quotedLogFile, additionalSubmitArgs, quotedCommand);`
-`---`
-`> feederName = getFeederName();`
-`> submitString = sprintf('nbjob run --properties name=%s --log-file %s --target %s --class "%s" --task %s %s %s', jobName, quotedLogFile, feederName, machineClass, taskId, additionalSubmitArgs, quotedCommand);`
+### diff -r R2022b/lsf/shared/getSubmitString.m R2022b/netbatch/shared/getSubmitString.m
+```matlab
+<     additionalSubmitArgs, jobArrayString)
+---
+>     additionalSubmitArgs, taskId, machineClass, jobArrayString)
+< submitString = sprintf('bsub -J %s -o %s %s %s', jobName, quotedLogFile, additionalSubmitArgs, quotedCommand);
+---
+> feederName = getFeederName();
+> submitString = sprintf('nbjob run --properties name=%s --log-file %s --target %s --class "%s" --task %s %s %s', jobName, quotedLogFile, feederName, machineClass, taskId, additionalSubmitArgs, quotedCommand);
+```
 
-`diff -r R2022b/lsf/shared/independentSubmitFcn.m R2022b/netbatch/shared/independentSubmitFcn.m`
-`> jobName = sprintf('Job%d-%d', job.ID, round(rand*10000));`
-`> `
-`> taskId = initializeNetbatch(cluster, environmentProperties.StorageLocation, environmentProperties.JobLocation, jobName);`
-`> `
-`> if isprop(cluster.AdditionalProperties, 'MachineClass') ...`
-`>         && (ischar(cluster.AdditionalProperties.MachineClass) || isstring(cluster.AdditionalProperties.MachineClass))`
-`>     machineClass = cluster.AdditionalProperties.MachineClass;`
-`> else`
-`>     error('parallelexamples:GenericNetbatch:IncorrectArguments', ...`
-`>           'MachineClass must be a character string');`
-`> end`
-`<             quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs, jobArrayString);`
-`---`
-`>             quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs, taskId, machineClass, jobArrayString);`
-
-`<             quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs);`
-`---`
-`>             quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs, taskId, machineClass);`
-
-`< useJobArrays = true;`
-`---`
-`> useJobArrays = false;`
-`> return`
-`<     quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs, jobArrayString)`
-`< if nargin < 7`
-`---`
-`>     quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs, taskId, machineClass, jobArrayString)`
-`> if nargin < 9`
-`<     environmentVariables, additionalSubmitArgs, jobArrayString);`
-`---`
-`>     environmentVariables, additionalSubmitArgs, taskId, machineClass, jobArrayString);`
-
+diff -r R2022b/lsf/shared/independentSubmitFcn.m R2022b/netbatch/shared/independentSubmitFcn.m
+```matlab
+> jobName = sprintf('Job%d-%d', job.ID, round(rand*10000));
+> 
+> taskId = initializeNetbatch(cluster, environmentProperties.StorageLocation, environmentProperties.JobLocation, jobName);
+> 
+> if isprop(cluster.AdditionalProperties, 'MachineClass') ...
+>         && (ischar(cluster.AdditionalProperties.MachineClass) || isstring(cluster.AdditionalProperties.MachineClass))
+>     machineClass = cluster.AdditionalProperties.MachineClass;
+> else
+>     error('parallelexamples:GenericNetbatch:IncorrectArguments', ...
+>           'MachineClass must be a character string');
+> end
+<             quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs, jobArrayString);
+---
+>             quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs, taskId, machineClass, jobArrayString);
+<             quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs);
+---
+>             quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs, taskId, machineClass);
+< useJobArrays = true;
+---
+> useJobArrays = false;
+> return
+<     quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs, jobArrayString)
+< if nargin < 7
+---
+>     quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs, taskId, machineClass, jobArrayString)
+> if nargin < 9
+<     environmentVariables, additionalSubmitArgs, jobArrayString);
+---
+>     environmentVariables, additionalSubmitArgs, taskId, machineClass, jobArrayString);
+```
