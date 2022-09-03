@@ -5,6 +5,7 @@ This following is a _rough_ diff between the LSF shared plugin scripts shipping 
 * Netbatch requires that a feeder is started up (via nbfeeder) and then a task file is loaded (via nbtask)
 * As of now (Sept 2022), Job Array support has not been added to independentSubmitFcn
 * Rather than calling _ssh_ as the MPI launcher, we call _nbjob prun_.  This requires requesting +1 core to the MATLAB job.
+* There doesn't appear to be any need to explicitly list each environment variable to be exported
 
 ### Files only in Netbatch
 * Only in R2022b/netbatch/shared/: createTaskConfFile.m
