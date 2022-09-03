@@ -14,29 +14,50 @@ This following is a _rough_ diff between the LSF shared plugin scripts shipping 
 * Only in R2022b/netbatch/shared/: initializeNetbatch.m
 * Only in R2022b/netbatch/shared/: parallel_runner.sh
 
-### diff R2022b/lsf/shared/cancelJobFcn.m R2022b/netbatch/shared/cancelJobFcn.m
+### diff lsf/shared/cancelJobFcn.m netbatch/shared/cancelJobFcn.m
 ```matlab
+32a33
 > feederName = getFeederName();
+36c37
 <     commandToRun = sprintf('bkill "%s"', schedulerID);
 ---
 >     commandToRun = sprintf('nbjob remove --target %s %s', feederName, schedulerID);
+45,49c46
+<     % If a job is already in a terminal state, bkill will return a failed
+<     % failed error code and cmdOut will be of the form:
+<     % 'Job <7800>: Job has already finished'
+<     % If this happens we do not consider the command to have failed.
+<     if cmdFailed && ~contains(cmdOut, 'Job has already finished')
+---
+>     if cmdFailed
 ```
 
-### diff R2022b/lsf/shared/cancelTaskFcn.m R2022b/netbatch/shared/cancelTaskFcn.m
+### diff lsf/shared/cancelTaskFcn.m netbatch/shared/cancelTaskFcn.m
 ```matlab
-> feederName = getFeederName();
+45c45,46
 < commandToRun = sprintf('bkill "%s"', schedulerID);
 ---
+> feederName = getFeederName();
 > commandToRun = sprintf('nbjob remove --target %s %s', feederName, schedulerID);
+54,58c55
+< % If a job is already in a terminal state, bkill will return a failed
+< % failed error code and cmdOut will be of the form:
+< % 'Job <7800>: Job has already finished'
+< % If this happens we do not consider the command to have failed.
+< if cmdFailed && ~contains(cmdOut, 'Job has already finished')
+---
+> if cmdFailed
 ```
 
-### diff R2022b/lsf/shared/communicatingJobWrapper.sh R2022b/netbatch/shared/communicatingJobWrapper.sh
+### diff lsf/shared/communicatingJobWrapper.sh netbatch/shared/communicatingJobWrapper.sh
 ```shell
-< echo -e "The scheduler has allocated the following resources to this job (format is [hostname] [number of processors on host]):\n${LSB_MCPU_HOSTS:?"Host list undefined"}"`
----`
+30c30
+< echo -e "The scheduler has allocated the following resources to this job (format is [hostname] [number of processors on host]):\n${LSB_MCPU_HOSTS:?"Host list undefined"}"
+---
 > echo -e "The scheduler has allocated the following resources to this job (format is [hostname] [number of processors on host]):\n${NB_PARALLEL_JOB_HOSTS:?"Host list undefined"}"
+42a43,53
 > HOSTS=`echo ${NB_PARALLEL_JOB_HOSTS} | tr " " ","`
-> export HOSTNAME=`echo ${NB_PARALLEL_JOB_HOSTS} | awk '{print }'`
+> export HOSTNAME=`echo ${NB_PARALLEL_JOB_HOSTS} | awk '{print $1}'`
 > 
 > # Get dir name of the current script
 > DIRNAME='/usr/bin/dirname'
@@ -46,60 +67,78 @@ This following is a _rough_ diff between the LSF shared plugin scripts shipping 
 > fi
 > BIN_DIR=`$DIRNAME "${BASH_SOURCE[0]}"`
 > 
+44c55,56
 < CMD="\"${FULL_MPIEXEC}\" -bind-to core ${MPI_VERBOSE} \"${PARALLEL_SERVER_MATLAB_EXE}\" ${PARALLEL_SERVER_MATLAB_ARGS}"
 ---
 > # Override default launcher, ssh, with call to 'nbjob prun'.
 > CMD="\"${FULL_MPIEXEC}\" -bind-to core ${MPI_VERBOSE} -launcher-exec ${BIN_DIR}/parallel_runner.sh -hosts ${HOSTS} \"${PARALLEL_SERVER_MATLAB_EXE}\" ${PARALLEL_SERVER_MATLAB_ARGS}"
+
+
 ```
 
-### diff R2022b/lsf/shared/communicatingJobWrapperSmpd.sh R2022b/netbatch/shared/communicatingJobWrapperSmpd.sh
+### diff lsf/shared/communicatingJobWrapperSmpd.sh netbatch/shared/communicatingJobWrapperSmpd.sh
 ```shell
+79,80c79,81
+<     # Use LSF's LSB_JOBID to calculate the port
 <     SMPD_PORT=`expr ${LSB_JOBID} % 10000 + 20000`
 ---
+>     # Use Netbatch's __NB_JOBID to calculate the port
 >     ID=`echo ${__NB_JOBID} | cut -f 2 -d.`
->     SMPD_PORT=`expr ${ID} % 10000 + 20000
+>     SMPD_PORT=`expr ${ID} % 10000 + 20000`
 ```
 
-### diff R2022b/lsf/shared/communicatingSubmitFcn.m R2022b/netbatch/shared/communicatingSubmitFcn.m
+### diff lsf/shared/communicatingSubmitFcn.m netbatch/shared/communicatingSubmitFcn.m
 ```matlab
+104c104,107
 < jobName = sprintf('Job%d', job.ID);
 ---
 > jobName = sprintf('Job%d-%d', job.ID, round(rand*10000));
 > 
 > taskId = initializeNetbatch(cluster, environmentProperties.StorageLocation, environmentProperties.JobLocation, jobName);
-> 
-> if isprop(cluster.AdditionalProperties, 'MachineClass') ...
->         && (ischar(cluster.AdditionalProperties.MachineClass) || isstring(cluster.AdditionalProperties.MachineClass))
->     machineClass = cluster.AdditionalProperties.MachineClass;
-> else
->     error('parallelexamples:GenericNetbatch:IncorrectArguments', ...
->           'MachineClass must be a character string');
-> end
+> machineClass = validatedPropValue(cluster.AdditionalProperties, 'MachineClass', 'char');
+112,113c115,116
 < additionalSubmitArgs = sprintf('-n %d', environmentProperties.NumberOfTasks);
 < dctSchedulerMessage(4, '%s: Requesting %d cores.', currFilename, environmentProperties.NumberOfTasks);
 ---
 > additionalSubmitArgs = sprintf('--parallel slots=%d', environmentProperties.NumberOfTasks+1);
 > dctSchedulerMessage(4, '%s: Requesting %d slots.', currFilename, environmentProperties.NumberOfTasks);
+115c118
+< additionalSubmitArgs = strtrim(sprintf('%s %s', additionalSubmitArgs, commonSubmitArgs));
+---
+> additionalSubmitArgs = strtrim(sprintf('%s %s', additionalSubmitArgs, commonSubmitArgs))
+117,118c120,121
 < dctSchedulerMessage(5, '%s: Generating script for job.', currFilename);
 ---
 > dctSchedulerMessage(5, '%s: Generating script for task.', currFilename);
+121c124
 <     variables, additionalSubmitArgs);
 ---
 >     variables, additionalSubmitArgs, taskId, machineClass);
 ```
 
-### diff R2022b/lsf/shared/createSubmitScript.m R2022b/netbatch/shared/createSubmitScript.m
+### diff lsf/shared/createSubmitScript.m netbatch/shared/createSubmitScript.m
 ```matlab
+2c2
 <     environmentVariables, additionalSubmitArgs, jobArrayString)
 ---
 >     environmentVariables, additionalSubmitArgs, taskId, machineClass, jobArrayString)
-<     additionalSubmitArgs, jobArrayString);
+8c8
+< if nargin < 7
+---
+> if nargin < 9
+30,32d29
+< % We will forward all environment variables with this job in the call
+< % to bsub. Also forward LANG, as bsub won't do that automatically.
+< variablesToForward = [{'LANG'}; environmentVariables(:,1)];
+34c31
+<     variablesToForward, additionalSubmitArgs, jobArrayString);
 ---
 >     additionalSubmitArgs, taskId, machineClass, jobArrayString);
 ```
 
-### diff R2022b/lsf/shared/extractJobId.m R2022b/netbatch/shared/extractJobId.m
+### diff lsf/shared/extractJobId.m netbatch/shared/extractJobId.m
 ```matlab
+6,8c6,8
 < % Job <327> is submitted to default queue <normal>.
 < jobIDCell = regexp(cmdOut, 'Job <(?<jobID>[0-9]+)>', 'tokens', 'once');
 ---
@@ -107,29 +146,36 @@ This following is a _rough_ diff between the LSF shared plugin scripts shipping 
 > jobIDCell = regexp(cmdOut, 'JobID ([0-9]+)', 'tokens', 'once');
 ```
 
-### diff -r R2022b/lsf/shared/getCommonSubmitArgs.m R2022b/netbatch/shared/getCommonSubmitArgs.m
+### diff lsf/shared/getCommonSubmitArgs.m netbatch/shared/getCommonSubmitArgs.m
 ```matlab
+20a21,28
+> 
 > % Class Reservation
 > class_reservation = sprintf('--class-reservation cores=%d', cluster.NumThreads);
-> if isprop(cluster.AdditionalProperties, 'MemPerCpu')
->     memPerCpu = cluster.AdditionalProperties.MemPerCpu;
->     if ~isempty(memPerCpu) && isnumeric(memPerCpu)
->         class_reservation = sprintf('%s,memory=%d', memPerCpu);
->     end
+> memPerCpu = validatedPropValue(ap, 'MemPerCpu', 'double');
+> if ~isempty(memPerCpu) && memPerCpu>0
+>     class_reservation = sprintf('%s,memory=%d', class_reservation, memPerCpu);
 > end
-> commonSubmitArgs = strtrim([commonSubmitArgs, ' ' class_reservation]);
+> commonSubmitArgs = strtrim(sprintf('%s %s', commonSubmitArgs, class_reservation));
 ```
 
-### diff R2022b/lsf/shared/getJobStateFcn.m R2022b/netbatch/shared/getJobStateFcn.m
+### diff lsf/shared/getJobStateFcn.m netbatch/shared/getJobStateFcn.m
 ```matlab
+35c35,39
 < commandToRun = sprintf('bjobs %s', sprintf('%s ', schedulerIDs{:}));
 ---
-> ids = sprintf('jobid==%s||', schedulerIDs{:});
-> ids(end-1:end) = [];
+> % Required format: "jobid==<number>||jobid==<number2>"
+> schedulerIDs = sprintf('jobid==%s||', schedulerIDs{:});
+> schedulerIDs(end-1:end) = [];
 > feederName = getFeederName();
-> commandToRun = sprintf('nbstatus jobs --target %s --format script --fields jobid,status,exitstatus "%s"', feederName, sprintf('%s', ids));
+> commandToRun = sprintf('nbstatus jobs --target %s --format script --fields jobid,status,exitstatus "%s"', feederName, sprintf('%s', schedulerIDs));
+60,61c64,65
 < function state = iExtractJobState(bjobsOut, numJobs)
+< % Function to extract the job state from the output of bjobs
+---
 > function state = iExtractJobState(nbstatusOut, numSlaves)
+> % Function to extract the job state from the output of nbstatus
+63,71c67,74
 < % How many PEND, PSUSP, USUSP, SSUSP, WAIT
 < numPending = numel(regexp(bjobsOut, 'PEND|PSUSP|USUSP|SSUSP|WAIT'));
 < % How many RUN strings - UNKWN started running and then comms was lost
@@ -148,50 +194,77 @@ This following is a _rough_ diff between the LSF shared plugin scripts shipping 
 > numFailed = numel(regexp(nbstatusOut, 'EXIT|ZOMBI'));
 > % How many Completed
 > numFinished = numel(regexp(nbstatusOut, 'Comp')) - numel(regexp(nbstatusOut,':'));
+75c78
 < if numFinished == numJobs
 ---
 > if numFinished == numSlaves && numFinished > 0
 ```
 
-### diff -r R2022b/lsf/shared/getSubmitString.m R2022b/netbatch/shared/getSubmitString.m
+### diff lsf/shared/getSubmitString.m netbatch/shared/getSubmitString.m
 ```matlab
-<     additionalSubmitArgs, jobArrayString)
+2,3c2,3
+<     varsToForward, additionalSubmitArgs, jobArrayString)
 ---
 >     additionalSubmitArgs, taskId, machineClass, jobArrayString)
-< submitString = sprintf('bsub -J %s -o %s %s %s', jobName, quotedLogFile, additionalSubmitArgs, quotedCommand);
+7,10c7,8
+< envString = strjoin(varsToForward, ',');
+< 
+12,13c10
+< % "-env" - specifies the environment variables to forward to the workers
+---
+14a12,13
+> %{
+> %% RSN: TODO: Add support for JAs later.
+17a17
+> %}
+19,20c19,20
+< submitString = sprintf('bsub -J %s -o %s -env "%s" %s %s', ...
+<     jobName, quotedLogFile, envString, additionalSubmitArgs, quotedCommand);
 ---
 > feederName = getFeederName();
 > submitString = sprintf('nbjob run --properties name=%s --log-file %s --target %s --class "%s" --task %s %s %s', jobName, quotedLogFile, feederName, machineClass, taskId, additionalSubmitArgs, quotedCommand);
 ```
 
-### diff -r R2022b/lsf/shared/independentSubmitFcn.m R2022b/netbatch/shared/independentSubmitFcn.m
+### diff lsf/shared/independentJobWrapper.sh netbatch/shared/independentJobWrapper.sh
+```shell
+14a15,16
+> : <<EOF
+> # RSN: TODO: Add support for JAs later.
+19a22
+> EOF
+```
+
+### diff lsf/shared/independentSubmitFcn.m netbatch/shared/independentSubmitFcn.m
 ```matlab
+97a98,102
 > jobName = sprintf('Job%d-%d', job.ID, round(rand*10000));
 > 
 > taskId = initializeNetbatch(cluster, environmentProperties.StorageLocation, environmentProperties.JobLocation, jobName);
+> machineClass = validatedPropValue(cluster.AdditionalProperties, 'MachineClass', 'char');
 > 
-> if isprop(cluster.AdditionalProperties, 'MachineClass') ...
->         && (ischar(cluster.AdditionalProperties.MachineClass) || isstring(cluster.AdditionalProperties.MachineClass))
->     machineClass = cluster.AdditionalProperties.MachineClass;
-> else
->     error('parallelexamples:GenericNetbatch:IncorrectArguments', ...
->           'MachineClass must be a character string');
-> end
+152c157
 <             quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs, jobArrayString);
 ---
 >             quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs, taskId, machineClass, jobArrayString);
+185c190
 <             quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs);
 ---
 >             quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs, taskId, machineClass);
+226c231
 < useJobArrays = true;
 ---
 > useJobArrays = false;
+227a233
 > return
+243a250
+> %% RSN: TODO: Add support for JAs later.
+295,296c302,303
 <     quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs, jobArrayString)
 < if nargin < 7
 ---
 >     quotedLogFile, quotedScriptName, environmentVariables, additionalSubmitArgs, taskId, machineClass, jobArrayString)
 > if nargin < 9
+302c309
 <     environmentVariables, additionalSubmitArgs, jobArrayString);
 ---
 >     environmentVariables, additionalSubmitArgs, taskId, machineClass, jobArrayString);
